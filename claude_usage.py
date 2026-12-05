@@ -36,7 +36,7 @@ except ImportError:  # pragma: no cover
     import requests as http
     HTTP_KW = {}
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 APP_NAME = "Claude Usage"
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "ClaudeUsageTray")
 CONFIG_FILE = os.path.join(APP_DIR, "config.json")
@@ -55,6 +55,8 @@ DEFAULT_CONFIG = {
     "refresh_seconds": 120,
     "thresholds": [50, 75, 90, 100],
     "notify_on_reset": True,
+    "tray_promoted": False,
+    "first_run_done": False,
 }
 
 LABELS = {
@@ -359,6 +361,31 @@ def work_area():
     return rect.left, rect.top, rect.right, rect.bottom
 
 
+def promote_tray_icon():
+    """Windows 11 esconde ícones novos na setinha ^. Marca o nosso como visível na barra (uma vez só)."""
+    import winreg
+    exe = os.path.normcase(os.path.abspath(sys.executable))
+    base = r"Control Panel\NotifyIconSettings"
+    found = False
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, base) as root:
+        i = 0
+        while True:
+            try:
+                sub = winreg.EnumKey(root, i)
+            except OSError:
+                break
+            i += 1
+            try:
+                with winreg.OpenKey(root, sub, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as k:
+                    path, _ = winreg.QueryValueEx(k, "ExecutablePath")
+                    if os.path.normcase(os.path.abspath(os.path.expandvars(path))) == exe:
+                        winreg.SetValueEx(k, "IsPromoted", 0, winreg.REG_DWORD, 1)
+                        found = True
+            except OSError:
+                continue
+    return found
+
+
 def single_instance():
     """Evita abrir o app duas vezes."""
     try:
@@ -464,6 +491,29 @@ class App:
         icon.visible = True
         self.icon_ready.set()
         log.info("ícone visível na bandeja")
+        threading.Thread(target=self.first_run_tasks, name="primeira-vez", daemon=True).start()
+
+    def first_run_tasks(self):
+        # deixa o ícone fixo na barra (e não escondido na setinha ^), só na primeira vez
+        if not self.cfg.get("tray_promoted") and getattr(sys, "frozen", False):
+            for _ in range(10):
+                time.sleep(2)
+                try:
+                    if promote_tray_icon():
+                        self.cfg["tray_promoted"] = True
+                        save_json(CONFIG_FILE, self.cfg)
+                        log.info("ícone fixado na barra de tarefas")
+                        break
+                except Exception:
+                    log.exception("não consegui fixar o ícone na barra")
+                    break
+        # primeira vez: abre o painel sozinho, para a pessoa ver que o app abriu
+        if not self.cfg.get("first_run_done"):
+            self.cfg["first_run_done"] = True
+            save_json(CONFIG_FILE, self.cfg)
+            time.sleep(1.5)
+            log.info("primeira vez: abrindo o painel")
+            self.show_panel()
 
     def notify(self, title, msg):
         if not self.icon_ready.wait(10):
@@ -708,9 +758,9 @@ class App:
         threading.Thread(target=self.poll_loop, name="busca", daemon=True).start()
         if os.environ.get("CLAUDE_USAGE_SELFTEST"):
             threading.Thread(target=self.self_test, name="autoteste", daemon=True).start()
-        if not has_credentials(self.cfg):
-            time.sleep(2)
-            self.notify("Claude Usage está na bandeja", "Clique no ícone perto do relógio para conectar a sua conta.")
+        if not has_credentials(self.cfg) and self.cfg.get("first_run_done"):
+            time.sleep(3)
+            self.notify("Claude Usage está aqui", "Clique no ícone perto do relógio para conectar a sua conta.")
 
     def self_test(self):
         """Usado só no teste automático: abre o painel sozinho para tirar foto."""

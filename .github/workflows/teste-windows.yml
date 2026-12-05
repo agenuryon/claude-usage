@@ -9,6 +9,9 @@ on:
         required: false
         default: main
 
+permissions:
+  contents: write
+
 jobs:
   teste:
     runs-on: windows-latest
@@ -38,7 +41,7 @@ jobs:
           }
           $env:CLAUDE_USAGE_SELFTEST = "1"
           Start-Process dist\ClaudeUsage.exe
-          Start-Sleep 12; Foto "1-inicio"
+          Start-Sleep 9; Foto "1-primeira-vez"
           Start-Sleep 14; Foto "2-painel"
           "---- processos ----"
           Get-Process ClaudeUsage -ErrorAction SilentlyContinue | Format-Table Id, Responding, MainWindowTitle -AutoSize | Out-String
@@ -48,8 +51,12 @@ jobs:
           Copy-Item *.png out\
           Copy-Item "$env:APPDATA\ClaudeUsageTray\app.log" out\ -ErrorAction SilentlyContinue
 
-      - uses: actions/upload-artifact@v4
+      - name: Guardar fotos e log na branch "resultados-teste"
         if: always()
-        with:
-          name: teste-windows
-          path: out/
+        shell: bash
+        run: |
+          cd out
+          git init -q -b resultados-teste
+          git -c user.name=teste -c user.email=teste@localhost add -A
+          git -c user.name=teste -c user.email=teste@localhost commit -q -m "resultado ${GITHUB_RUN_ID}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" resultados-teste
