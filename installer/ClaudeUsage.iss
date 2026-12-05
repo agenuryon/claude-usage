@@ -48,8 +48,12 @@ ptbr.FinishedLabel=O {#MyAppName} foi instalado.%n%nO ícone aparece perto do re
 Name: "autostart"; Description: "Iniciar o Claude Usage junto com o Windows"; GroupDescription: "Opções:"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+; a 1.0.0/1.0.1 era um arquivo único; a pasta _internal da versão nova substitui tudo
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
-Source: "..\dist\{#MyAppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\ClaudeUsage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"

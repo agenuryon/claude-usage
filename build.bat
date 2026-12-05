@@ -2,7 +2,7 @@
 setlocal EnableDelayedExpansion
 title Claude Usage - build
 cd /d "%~dp0"
-set VERSION=1.0.0
+set VERSION=1.0.2
 
 echo.
 echo === Claude Usage: preparando o build ===
@@ -49,10 +49,10 @@ echo === Instalando dependencias ===
 echo.
 echo === Gerando o ClaudeUsage.exe ===
 taskkill /IM ClaudeUsage.exe /F >nul 2>&1
-%PY% -m PyInstaller --noconfirm --onefile --noconsole --name ClaudeUsage ^
+%PY% -m PyInstaller --noconfirm --onedir --noconsole --name ClaudeUsage ^
   --icon assets\icon.ico --add-data "ui;ui" --add-data "assets;assets" claude_usage.py || goto :erro
 
-if not exist "dist\ClaudeUsage.exe" goto :erro
+if not exist "dist\ClaudeUsage\ClaudeUsage.exe" goto :erro
 
 REM 3) Instalador (opcional, se o Inno Setup 6 estiver instalado)
 set ISCC="%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
@@ -65,13 +65,13 @@ if exist %ISCC% (
 echo.
 echo ============================================================
 echo  PRONTO!
-echo  App:        %~dp0dist\ClaudeUsage.exe
+echo  App:        %~dp0dist\ClaudeUsage\ClaudeUsage.exe
 if exist "dist\ClaudeUsage-Setup-%VERSION%.exe" echo  Instalador: %~dp0dist\ClaudeUsage-Setup-%VERSION%.exe
 echo.
 echo  Vou abrir o app agora. O icone aparece perto do relogio.
 echo  Se nao aparecer, clique na setinha ^^ ao lado do relogio.
 echo ============================================================
-start "" "dist\ClaudeUsage.exe"
+start "" "dist\ClaudeUsage\ClaudeUsage.exe"
 explorer "dist"
 pause
 exit /b 0

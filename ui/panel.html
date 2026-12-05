@@ -118,6 +118,7 @@
   .pill.primary { background: var(--accent); color: #fff; }
   .pill.primary:hover { filter: brightness(1.06); }
   .pill.secondary { background: var(--btn); color: var(--text); margin-top: 8px; }
+  .tip { margin-top: 12px; font-size: 11px; color: var(--muted); line-height: 1.4; }
   .err { margin-top: 12px; font-size: 12px; color: var(--danger); line-height: 1.35; }
 
   /* Configurações (lista agrupada estilo iOS) */
@@ -273,6 +274,7 @@
         <button class="pill primary" onclick="connect()">Conectar ao Claude</button>
         ${S.claude_code_available && !S.options.use_claude_code
             ? '<button class="pill secondary" onclick="useClaudeCode()">Usar login do Claude Code</button>' : ''}
+        <div class="tip">Dica: se o login pelo Google não abrir, use <b>Continuar com e-mail</b>. O Claude manda um código.</div>
         ${S.error ? `<div class="err">${esc(S.error)}</div>` : ''}
       </div>
       <div class="foot"><a onclick="go('settings')">Configurações</a> · <a onclick="api()?.quit()">Sair</a></div>`;

@@ -46,7 +46,7 @@ jobs:
 
       - name: Gerar ClaudeUsage.exe
         run: >
-          python -m PyInstaller --noconfirm --onefile --noconsole --name ClaudeUsage
+          python -m PyInstaller --noconfirm --onedir --noconsole --name ClaudeUsage
           --icon assets/icon.ico --add-data "ui;ui" --add-data "assets;assets"
           claude_usage.py
 

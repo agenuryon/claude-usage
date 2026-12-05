@@ -27,7 +27,7 @@ jobs:
       - name: Gerar ClaudeUsage.exe
         run: |
           python -m pip install -r requirements.txt pyinstaller
-          python -m PyInstaller --noconfirm --onefile --noconsole --name ClaudeUsage --icon assets/icon.ico --add-data "ui;ui" --add-data "assets;assets" claude_usage.py
+          python -m PyInstaller --noconfirm --onedir --noconsole --name ClaudeUsage --icon assets/icon.ico --add-data "ui;ui" --add-data "assets;assets" claude_usage.py
 
       - name: Abrir o app e tirar fotos
         run: |
@@ -39,10 +39,19 @@ jobs:
             $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
             $bmp.Save("$PWD\$nome.png")
           }
-          $env:CLAUDE_USAGE_SELFTEST = "1"
-          Start-Process dist\ClaudeUsage.exe
-          Start-Sleep 9; Foto "1-primeira-vez"
-          Start-Sleep 14; Foto "2-painel"
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class M { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e); }
+          "@
+          $env:CLAUDE_USAGE_SELFTEST = "login"
+          $t0 = Get-Date
+          Start-Process dist\ClaudeUsage\ClaudeUsage.exe
+          Start-Sleep 7; Foto "1-primeira-vez"
+          [M]::SetCursorPos(250, 300); [M]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [M]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+          Start-Sleep 2; Foto "2-depois-de-clicar-fora"
+          Start-Sleep 6; Foto "3-painel-de-novo"
+          Start-Sleep 30; Foto "4-login-google"
           "---- processos ----"
           Get-Process ClaudeUsage -ErrorAction SilentlyContinue | Format-Table Id, Responding, MainWindowTitle -AutoSize | Out-String
           "---- log ----"

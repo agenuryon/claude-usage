@@ -36,7 +36,7 @@ except ImportError:  # pragma: no cover
     import requests as http
     HTTP_KW = {}
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 APP_NAME = "Claude Usage"
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "ClaudeUsageTray")
 CONFIG_FILE = os.path.join(APP_DIR, "config.json")
@@ -364,6 +364,11 @@ def _user32():
                                ctypes.c_int, ctypes.c_int, wintypes.UINT]
     u.SetWindowPos.restype = wintypes.BOOL
     u.SetForegroundWindow.argtypes = [wintypes.HWND]
+    u.GetForegroundWindow.restype = wintypes.HWND
+    u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.c_void_p]
+    u.GetCursorPos.argtypes = [ctypes.c_void_p]
+    u.GetAsyncKeyState.restype = ctypes.c_short
+    u.keybd_event.argtypes = [wintypes.BYTE, wintypes.BYTE, wintypes.DWORD, ctypes.c_size_t]
     u.GetDpiForWindow.argtypes = [wintypes.HWND]
     u.GetDpiForWindow.restype = wintypes.UINT
     u.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
@@ -405,6 +410,25 @@ def promote_tray_icon():
             except OSError:
                 continue
     return found
+
+
+def allow_login_popups():
+    """O botão "Continuar com o Google" do claude.ai abre uma janelinha (popup) que precisa
+    continuar ligada à página de login. Por padrão o pywebview manda essas janelinhas para o
+    navegador do sistema, onde elas ficam em branco. Aqui deixamos o próprio WebView2 abri-las."""
+    try:
+        from webview.platforms import edgechromium
+    except Exception:
+        return
+
+    def on_new_window_request(self, sender, args):
+        try:
+            args.set_Handled(False)  # o WebView2 abre a janelinha dele, ligada à página que a pediu
+            log.info("abrindo janelinha de login: %s", args.get_Uri())
+        except Exception:
+            log.exception("falha ao abrir janelinha de login")
+
+    edgechromium.EdgeChrome.on_new_window_request = on_new_window_request
 
 
 def single_instance():
@@ -472,6 +496,7 @@ class App:
         self.last_hidden = 0.0
         self.login_win = None
         self.styled = False
+        self._panel_token = 0
 
         self.notifier = Notifier(self.notify)
         self.icon = None  # criado na thread da bandeja (no Windows a janela do ícone precisa ser da mesma thread)
@@ -664,9 +689,10 @@ class App:
         closed = threading.Event()
         try:
             self.login_win = webview.create_window(
-                "Conectar ao Claude", "https://claude.ai/login", width=480, height=760, on_top=True,
+                "Conectar ao Claude", "https://claude.ai/login", width=480, height=760,
             )
             self.login_win.events.closed += lambda: closed.set()
+            self.login_win.events.loaded += self._login_hint
         except Exception as e:
             self.login_win = None
             self.notify(APP_NAME, f"Não consegui abrir o login: {e}")
@@ -689,6 +715,26 @@ class App:
             except Exception:
                 pass
         self.login_win = None
+
+    def _login_hint(self):
+        """Mostra uma dica discreta no topo da página de login."""
+        js = r"""
+        (function () {
+          if (!location.hostname.endsWith('claude.ai') || document.getElementById('cu-hint')) return;
+          var d = document.createElement('div');
+          d.id = 'cu-hint';
+          d.textContent = 'Claude Usage: entre na sua conta. Se o Google não abrir, use "Continuar com e-mail" (o Claude manda um código).';
+          d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483647;padding:10px 14px;' +
+            'border-radius:14px;background:rgba(28,28,30,.92);color:#fff;font:13px/1.35 Segoe UI,system-ui,sans-serif;' +
+            'box-shadow:0 6px 24px rgba(0,0,0,.25);cursor:pointer';
+          d.onclick = function () { d.remove(); };
+          document.body.appendChild(d);
+        })();
+        """
+        try:
+            self.login_win.evaluate_js(js)
+        except Exception:
+            pass
 
     # ---- painel
     def _hwnd(self):
@@ -737,9 +783,52 @@ class App:
             if not ok:
                 import ctypes
                 log.warning("SetWindowPos falhou (erro %s)", ctypes.get_last_error())
-            user32.SetForegroundWindow(hwnd)
         except Exception:
             log.exception("falha ao posicionar o painel")
+
+    def _focus_panel(self):
+        """O Windows não deixa um app em segundo plano roubar o foco; o truque do Alt libera."""
+        hwnd = self._hwnd()
+        if not hwnd:
+            return
+        try:
+            user32 = _user32()
+            if user32.GetForegroundWindow() != hwnd:
+                user32.keybd_event(0x12, 0, 0, 0)        # Alt pressionado
+                user32.keybd_event(0x12, 0, 0x0002, 0)   # Alt solto
+                user32.SetForegroundWindow(hwnd)
+        except Exception:
+            log.exception("falha ao focar o painel")
+
+    def _watch_outside_clicks(self, token):
+        """Fecha o painel quando a pessoa clica fora dele ou troca de janela."""
+        try:
+            import ctypes
+            from ctypes import wintypes
+            user32 = _user32()
+            hwnd = self._hwnd()
+            time.sleep(0.4)  # ignora o próprio clique que abriu o painel
+            had_focus = False
+            while self.panel_visible and self._panel_token == token:
+                fg = user32.GetForegroundWindow()
+                if fg == hwnd:
+                    had_focus = True
+                elif had_focus and fg:
+                    log.info("painel perdeu o foco: fechando")
+                    self.hide_panel()
+                    return
+                if any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x01, 0x02)):  # botão esq./dir.
+                    pt = wintypes.POINT()
+                    user32.GetCursorPos(ctypes.byref(pt))
+                    rect = wintypes.RECT()
+                    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                    if not (rect.left <= pt.x < rect.right and rect.top <= pt.y < rect.bottom):
+                        log.info("clique fora do painel: fechando")
+                        self.hide_panel()
+                        return
+                time.sleep(0.05)
+        except Exception:
+            log.exception("falha ao vigiar cliques fora do painel")
 
     def _place_later(self):
         # o show() do pywebview roda na thread da interface e pode recentralizar a janela
@@ -748,6 +837,7 @@ class App:
             time.sleep(delay)
             if self.panel_visible:
                 self.place_panel()
+        self._focus_panel()
 
     def toggle_panel(self):
         if self.panel_visible:
@@ -764,8 +854,11 @@ class App:
         self.panel.show()
         self._style_panel()
         self.panel_visible = True
+        self._panel_token += 1
         self.place_panel()
+        self._focus_panel()
         threading.Thread(target=self._place_later, daemon=True).start()
+        threading.Thread(target=self._watch_outside_clicks, args=(self._panel_token,), name="vigia", daemon=True).start()
 
     def hide_panel(self):
         if self.panel_visible:
@@ -792,7 +885,6 @@ class App:
 
     def on_start(self):
         log.info("interface iniciada")
-        threading.Thread(target=self.run_icon, name="bandeja", daemon=True).start()
         threading.Thread(target=self.poll_loop, name="busca", daemon=True).start()
         if os.environ.get("CLAUDE_USAGE_SELFTEST"):
             threading.Thread(target=self.self_test, name="autoteste", daemon=True).start()
@@ -804,11 +896,24 @@ class App:
         """Usado só no teste automático: abre o painel sozinho para tirar foto."""
         ok = self.icon_ready.wait(20)
         log.info("autoteste: ícone pronto=%s", ok)
-        time.sleep(6)
+        time.sleep(12)
         self.show_panel()
         log.info("autoteste: painel aberto (hwnd=%s, altura=%s)", self._hwnd(), self.panel_h)
+        if os.environ.get("CLAUDE_USAGE_SELFTEST") == "login":
+            time.sleep(8)
+            threading.Thread(target=self.login_flow, daemon=True).start()
+            time.sleep(14)
+            js = """(function(){var b=[...document.querySelectorAll('button')].find(x=>/google/i.test(x.textContent));
+                     if(b){b.click();return 'clicou';} return 'sem botão: '+document.title;})()"""
+            try:
+                log.info("autoteste: botão Google -> %s", self.login_win.evaluate_js(js))
+            except Exception:
+                log.exception("autoteste: falha ao clicar no Google")
 
     def run(self):
+        # o ícone aparece já, sem esperar o painel (WebView2) carregar
+        threading.Thread(target=self.run_icon, name="bandeja", daemon=True).start()
+        allow_login_popups()
         log.info("iniciando a interface (pywebview %s)", getattr(webview, "__version__", "?"))
         webview.start(self.on_start, private_mode=True)
         log.info("interface encerrada")
