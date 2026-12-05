@@ -36,7 +36,7 @@ except ImportError:  # pragma: no cover
     import requests as http
     HTTP_KW = {}
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 APP_NAME = "Claude Usage"
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "ClaudeUsageTray")
 CONFIG_FILE = os.path.join(APP_DIR, "config.json")
@@ -497,6 +497,8 @@ class App:
         self.login_win = None
         self.styled = False
         self._panel_token = 0
+        self.ui_ready = threading.Event()   # painel (WebView2) carregado
+        self.pending_show = False
 
         self.notifier = Notifier(self.notify)
         self.icon = None  # criado na thread da bandeja (no Windows a janela do ícone precisa ser da mesma thread)
@@ -557,9 +559,11 @@ class App:
         if not self.cfg.get("first_run_done"):
             self.cfg["first_run_done"] = True
             save_json(CONFIG_FILE, self.cfg)
-            time.sleep(1.5)
+            self.ui_ready.wait()
+            time.sleep(1.0)
             log.info("primeira vez: abrindo o painel")
-            self.show_panel()
+            if not self.panel_visible:
+                self.show_panel()
 
     def notify(self, title, msg):
         if not self.icon_ready.wait(10):
@@ -840,6 +844,11 @@ class App:
         self._focus_panel()
 
     def toggle_panel(self):
+        if not self.ui_ready.is_set():
+            # o painel ainda está carregando: abre assim que ficar pronto
+            self.pending_show = True
+            self.notify("Abrindo o painel…", "Só um instante, ele já aparece.")
+            return
         if self.panel_visible:
             self.hide_panel()
         elif time.time() - self.last_hidden > 0.35:  # o clique no ícone tira o foco e fecha; não reabrir em seguida
@@ -885,6 +894,10 @@ class App:
 
     def on_start(self):
         log.info("interface iniciada")
+        self.ui_ready.set()
+        if self.pending_show:
+            self.pending_show = False
+            self.show_panel()
         threading.Thread(target=self.poll_loop, name="busca", daemon=True).start()
         if os.environ.get("CLAUDE_USAGE_SELFTEST"):
             threading.Thread(target=self.self_test, name="autoteste", daemon=True).start()
@@ -911,9 +924,17 @@ class App:
                 log.exception("autoteste: falha ao clicar no Google")
 
     def run(self):
-        # o ícone aparece já, sem esperar o painel (WebView2) carregar
+        # 1) o ícone aparece primeiro. O painel usa .NET + WebView2, que em alguns PCs
+        #    (antivírus verificando os arquivos) leva dezenas de segundos para carregar
+        #    e trava o resto do app enquanto isso — então só começa depois do ícone.
         threading.Thread(target=self.run_icon, name="bandeja", daemon=True).start()
+        if not self.icon_ready.wait(20):
+            log.warning("o ícone demorou mais de 20 s; seguindo mesmo assim")
+        time.sleep(0.3)
+        # 2) agora carrega o painel
+        t0 = time.time()
         allow_login_popups()
+        log.info("componente do painel carregado em %.1f s", time.time() - t0)
         log.info("iniciando a interface (pywebview %s)", getattr(webview, "__version__", "?"))
         webview.start(self.on_start, private_mode=True)
         log.info("interface encerrada")
