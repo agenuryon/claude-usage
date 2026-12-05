@@ -16,7 +16,9 @@ não são uma API pública documentada e podem mudar sem aviso.
 """
 
 import datetime as dt
+import faulthandler
 import json
+import logging
 import os
 import sys
 import threading
@@ -40,6 +42,8 @@ APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Clau
 CONFIG_FILE = os.path.join(APP_DIR, "config.json")
 HISTORY_FILE = os.path.join(APP_DIR, "history.json")
 STATE_FILE = os.path.join(APP_DIR, "notify_state.json")
+LOG_FILE = os.path.join(APP_DIR, "app.log")
+log = logging.getLogger("claude_usage")
 CLAUDE_CODE_CREDS = os.path.join(os.path.expanduser("~"), ".claude", ".credentials.json")
 USAGE_PAGE = "https://claude.ai/settings/usage"
 PANEL_W = 372
@@ -422,7 +426,8 @@ class App:
         self.styled = False
 
         self.notifier = Notifier(self.notify)
-        self.icon = pystray.Icon(APP_NAME, make_tray_icon(None), "Claude · carregando…", menu=self.build_menu())
+        self.icon = None  # criado na thread da bandeja (no Windows a janela do ícone precisa ser da mesma thread)
+        self.icon_ready = threading.Event()
         self.panel = webview.create_window(
             APP_NAME, url=resource(os.path.join("ui", "panel.html")), js_api=Api(self),
             width=PANEL_W, height=self.panel_h, frameless=True, easy_drag=False, on_top=True,
@@ -444,13 +449,33 @@ class App:
             M("Sair", lambda: self.quit()),
         )
 
+    def run_icon(self):
+        try:
+            self.icon = pystray.Icon(APP_NAME, make_tray_icon(None), "Claude · carregando…", menu=self.build_menu())
+            log.info("ícone da bandeja criado; entrando no loop")
+            self.icon.run(setup=self._icon_setup)
+        except Exception:
+            log.exception("o ícone da bandeja falhou")
+            message_box("Não consegui criar o ícone perto do relógio.\n\nDetalhes em:\n" + LOG_FILE, error=True)
+        finally:
+            log.info("loop do ícone terminou")
+
+    def _icon_setup(self, icon):
+        icon.visible = True
+        self.icon_ready.set()
+        log.info("ícone visível na bandeja")
+
     def notify(self, title, msg):
+        if not self.icon_ready.wait(10):
+            return
         try:
             self.icon.notify(msg, title)
         except Exception:
-            pass
+            log.exception("falha ao notificar")
 
     def update_icon(self):
+        if not self.icon_ready.is_set():
+            return
         with self.lock:
             usage, error = self.usage, self.error
         if usage:
@@ -477,6 +502,7 @@ class App:
                 with self.lock:
                     self.usage, self.error, self.source = None, None, ""
             except Exception as e:
+                log.warning("falha ao buscar uso: %s", e)
                 with self.lock:
                     self.error = str(e)
                     if isinstance(e, PermissionError) or "acesso negado" in str(e):
@@ -669,20 +695,58 @@ class App:
 
     # ---- ciclo de vida
     def quit(self):
+        log.info("saindo")
         try:
-            self.icon.stop()
+            if self.icon:
+                self.icon.stop()
         finally:
             os._exit(0)
 
     def on_start(self):
-        threading.Thread(target=self.icon.run, daemon=True).start()
-        threading.Thread(target=self.poll_loop, daemon=True).start()
+        log.info("interface iniciada")
+        threading.Thread(target=self.run_icon, name="bandeja", daemon=True).start()
+        threading.Thread(target=self.poll_loop, name="busca", daemon=True).start()
+        if os.environ.get("CLAUDE_USAGE_SELFTEST"):
+            threading.Thread(target=self.self_test, name="autoteste", daemon=True).start()
         if not has_credentials(self.cfg):
             time.sleep(2)
             self.notify("Claude Usage está na bandeja", "Clique no ícone perto do relógio para conectar a sua conta.")
 
+    def self_test(self):
+        """Usado só no teste automático: abre o painel sozinho para tirar foto."""
+        ok = self.icon_ready.wait(20)
+        log.info("autoteste: ícone pronto=%s", ok)
+        time.sleep(6)
+        self.show_panel()
+        log.info("autoteste: painel aberto (hwnd=%s, altura=%s)", self._hwnd(), self.panel_h)
+
     def run(self):
+        log.info("iniciando a interface (pywebview %s)", getattr(webview, "__version__", "?"))
         webview.start(self.on_start, private_mode=True)
+        log.info("interface encerrada")
+
+
+def setup_logging():
+    """Grava tudo em %APPDATA%\\ClaudeUsageTray\\app.log (o .exe não tem console)."""
+    os.makedirs(APP_DIR, exist_ok=True)
+    try:
+        if os.path.getsize(LOG_FILE) > 1_000_000:
+            os.replace(LOG_FILE, LOG_FILE + ".old")
+    except OSError:
+        pass
+    stream = open(LOG_FILE, "a", encoding="utf-8", buffering=1)
+    if sys.stdout is None:
+        sys.stdout = stream
+    if sys.stderr is None:
+        sys.stderr = stream
+    logging.basicConfig(stream=stream, level=logging.INFO,
+                        format="%(asctime)s [%(threadName)s] %(levelname)s %(name)s: %(message)s")
+    faulthandler.enable(stream)
+    sys.excepthook = lambda t, v, tb: log.critical("erro não tratado", exc_info=(t, v, tb))
+    threading.excepthook = lambda a: log.critical(
+        "erro na thread %s", getattr(a.thread, "name", "?"), exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
+    log.info("==== Claude Usage %s iniciando (Python %s, %s) ====", VERSION, sys.version.split()[0],
+             "exe" if getattr(sys, "frozen", False) else "script")
 
 
 def message_box(text, error=False):
@@ -695,21 +759,19 @@ def message_box(text, error=False):
 
 def main():
     try:
+        setup_logging()
+    except Exception:
+        pass
+    try:
         if not single_instance():
+            log.info("já existe outra instância aberta")
             message_box("O Claude Usage já está aberto.\n\nO ícone fica perto do relógio. "
                         "Se não aparecer, clique na setinha ^ ao lado do relógio.")
             return
         App().run()
     except Exception as e:
-        import traceback
-        log = os.path.join(APP_DIR, "erro.log")
-        try:
-            os.makedirs(APP_DIR, exist_ok=True)
-            with open(log, "a", encoding="utf-8") as f:
-                f.write(f"\n--- {dt.datetime.now():%Y-%m-%d %H:%M:%S} (v{VERSION}) ---\n{traceback.format_exc()}")
-        except Exception:
-            pass
-        message_box(f"O Claude Usage não conseguiu abrir.\n\n{type(e).__name__}: {e}\n\nDetalhes em:\n{log}", error=True)
+        log.exception("falha ao abrir")
+        message_box(f"O Claude Usage não conseguiu abrir.\n\n{type(e).__name__}: {e}\n\nDetalhes em:\n{LOG_FILE}", error=True)
 
 
 if __name__ == "__main__":

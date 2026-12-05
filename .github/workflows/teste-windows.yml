@@ -1,0 +1,55 @@
+# Teste rápido num Windows de verdade: gera o .exe, abre, tira foto da tela e mostra o log.
+name: Teste no Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "branch ou commit"
+        required: false
+        default: main
+
+jobs:
+  teste:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Gerar ClaudeUsage.exe
+        run: |
+          python -m pip install -r requirements.txt pyinstaller
+          python -m PyInstaller --noconfirm --onefile --noconsole --name ClaudeUsage --icon assets/icon.ico --add-data "ui;ui" --add-data "assets;assets" claude_usage.py
+
+      - name: Abrir o app e tirar fotos
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Foto($nome) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$PWD\$nome.png")
+          }
+          $env:CLAUDE_USAGE_SELFTEST = "1"
+          Start-Process dist\ClaudeUsage.exe
+          Start-Sleep 12; Foto "1-inicio"
+          Start-Sleep 14; Foto "2-painel"
+          "---- processos ----"
+          Get-Process ClaudeUsage -ErrorAction SilentlyContinue | Format-Table Id, Responding, MainWindowTitle -AutoSize | Out-String
+          "---- log ----"
+          Get-Content "$env:APPDATA\ClaudeUsageTray\app.log" -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item *.png out\
+          Copy-Item "$env:APPDATA\ClaudeUsageTray\app.log" out\ -ErrorAction SilentlyContinue
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: teste-windows
+          path: out/
