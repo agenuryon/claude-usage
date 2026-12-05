@@ -39,11 +39,10 @@ A sessão fica salva **só no seu computador**, em `%APPDATA%\ClaudeUsageTray\co
 com `claude.ai` e `api.anthropic.com`. Cada pessoa conecta a própria conta.
 
 ## Publicar uma versão nova (para quem mantém o repositório)
-O GitHub gera o instalador sozinho (`.github/workflows/release.yml`):
-1. Mude `VERSION` em `claude_usage.py`.
-2. Crie uma tag e envie: `git tag v1.0.1 && git push --tags`
-   (ou crie um Release pela página do GitHub com a tag `v1.0.1`).
-3. Em alguns minutos o `ClaudeUsage-Setup-1.0.1.exe` aparece na página de Releases. O link
+O GitHub gera e publica o instalador sozinho (`.github/workflows/release.yml`):
+1. Mude `VERSION` em `claude_usage.py` (por exemplo, para `1.0.1`).
+2. Envie para a branch `main`.
+3. Em uns 5 minutos o `ClaudeUsage-Setup-1.0.1.exe` aparece na página de Releases. O link
    "Baixar o instalador" lá em cima sempre aponta para a versão mais nova.
 
 Para gerar no seu PC: rode `build.bat` (ele acha ou instala o Python 3.12 sozinho; versões mais novas ainda não funcionam). Para sair também o instalador, instale antes o [Inno Setup 6](https://jrsoftware.org/isdl.php) .
