@@ -696,22 +696,32 @@ class App:
             pass
 
     def place_panel(self):
+        """Encosta o painel no canto de baixo à direita, acima do relógio."""
         hwnd = self._hwnd()
+        if not hwnd:
+            log.warning("painel sem hwnd; não dá para posicionar")
+            return
         try:
             import ctypes
             user32 = ctypes.windll.user32
             left, top, right, bottom = work_area()
-            scale = (user32.GetDpiForWindow(hwnd) / 96) if hwnd else 1.0
+            scale = user32.GetDpiForWindow(hwnd) / 96 or 1.0
             w, h = int(PANEL_W * scale), int(self.panel_h * scale)
             h = min(h, bottom - top - int(24 * scale))
             x, y = right - w - int(12 * scale), bottom - h - int(12 * scale)
-            if hwnd:
-                user32.SetWindowPos(hwnd, -1, x, y, w, h, 0x0040)  # HWND_TOPMOST, SWP_SHOWWINDOW
-                user32.SetForegroundWindow(hwnd)
-                return
+            # HWND_TOPMOST, SWP_SHOWWINDOW | SWP_NOOWNERZORDER
+            user32.SetWindowPos(hwnd, -1, x, y, w, h, 0x0040 | 0x0200)
+            user32.SetForegroundWindow(hwnd)
         except Exception:
-            pass
-        self.panel.resize(PANEL_W, self.panel_h)
+            log.exception("falha ao posicionar o painel")
+
+    def _place_later(self):
+        # o show() do pywebview roda na thread da interface e pode recentralizar a janela
+        # depois de nós; reposiciona algumas vezes logo depois de abrir
+        for delay in (0.05, 0.15, 0.35):
+            time.sleep(delay)
+            if self.panel_visible:
+                self.place_panel()
 
     def toggle_panel(self):
         if self.panel_visible:
@@ -727,8 +737,9 @@ class App:
             pass
         self.panel.show()
         self._style_panel()
-        self.place_panel()
         self.panel_visible = True
+        self.place_panel()
+        threading.Thread(target=self._place_later, daemon=True).start()
 
     def hide_panel(self):
         if self.panel_visible:
@@ -740,6 +751,7 @@ class App:
         height = max(200, min(height, 900))
         if height != self.panel_h:
             self.panel_h = height
+            log.info("altura do painel: %s", height)
             if self.panel_visible:
                 self.place_panel()
 
