@@ -36,7 +36,7 @@ except ImportError:  # pragma: no cover
     import requests as http
     HTTP_KW = {}
 
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 APP_NAME = "Claude Usage"
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "ClaudeUsageTray")
 CONFIG_FILE = os.path.join(APP_DIR, "config.json")
@@ -254,35 +254,67 @@ def daily_consumption(hist, days=7):
 
 
 # ----------------------------------------------------------------- notificações
+def same_window(old_reset, new_reset):
+    """O claude.ai devolve o horário de renovação com variações de milissegundos a cada consulta.
+    Só é uma janela (limite) nova quando o horário de renovação andou bastante para frente."""
+    if old_reset == new_reset:
+        return True
+    old_t, new_t = parse_time(old_reset), parse_time(new_reset)
+    if old_t is None or new_t is None:
+        return old_t is None and new_t is None
+    return abs((new_t - old_t).total_seconds()) < 30 * 60
+
+
 class Notifier:
+    """Avisa uma vez por limite e por janela: passou de 50% → um aviso; só avisa de novo
+    em 75%, 90%, 100%, ou depois que o limite renovar. O estado fica salvo em disco,
+    então reiniciar o app ou o PC não repete o aviso."""
+
     def __init__(self, notify_fn):
         self.state = load_json(STATE_FILE, {})
         self.notify = notify_fn
 
     def check(self, usage, cfg):
         thresholds = sorted(cfg.get("thresholds") or [])
+        changed = False
         for key, data in usage.items():
             if key not in LABELS:
                 continue
             label = LABELS[key][0]
             pct, reset = data["pct"], data.get("resets_at")
-            st = self.state.get(key, {"level": 0, "reset": reset, "last": 0})
-            if st.get("reset") != reset:  # janela nova = limite renovado
-                if cfg.get("notify_on_reset") and st.get("last", 0) >= 75 and pct < st.get("last", 0):
+            st = self.state.get(key)
+            if st is None:
+                # primeira leitura deste limite: não avisa do que já estava usado antes do app existir
+                st = {"level": max([t for t in thresholds if pct >= t] or [0]), "reset": reset, "last": pct}
+                self.state[key] = st
+                changed = True
+                continue
+            if not same_window(st.get("reset"), reset):
+                renewed = pct < st.get("last", 0)
+                if renewed and cfg.get("notify_on_reset") and st.get("last", 0) >= 75:
                     self.notify("Limite renovado", f"{label}: pode usar de novo ({pct:.0f}% usado).")
+                log.info("%s: janela nova (renova %s)", key, reset)
                 st = {"level": 0, "reset": reset, "last": pct}
-            crossed = [t for t in thresholds if pct >= t > st["level"]]
+                changed = True
+            else:
+                st["reset"] = reset
+            crossed = [t for t in thresholds if pct >= t > st.get("level", 0)]
             if crossed:
                 level = max(crossed)
                 st["level"] = level
                 when = fmt_reset(reset)
+                log.info("aviso: %s passou de %s%% (%.0f%%)", key, level, pct)
                 if level >= 100:
                     self.notify("Você chegou ao limite", f"{label}. {when.capitalize()}.")
                 else:
                     self.notify(f"{level}% do limite usado", f"{label}: {pct:.0f}%. {when.capitalize()}.")
-            st["last"] = pct
+                changed = True
+            if st.get("last") != pct:
+                st["last"] = pct
+                changed = True
             self.state[key] = st
-        save_json(STATE_FILE, self.state)
+        if changed:
+            save_json(STATE_FILE, self.state)
 
 
 # ----------------------------------------------------------------- ícone da bandeja
