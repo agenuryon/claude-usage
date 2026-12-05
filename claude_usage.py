@@ -352,6 +352,27 @@ def set_autostart(enable):
                 pass
 
 
+HWND_TOPMOST = -1
+
+
+def _user32():
+    """user32 com os tipos certos (no Windows 64 bits, HWND é um ponteiro de 64 bits)."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                               ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    u.SetWindowPos.restype = wintypes.BOOL
+    u.SetForegroundWindow.argtypes = [wintypes.HWND]
+    u.GetDpiForWindow.argtypes = [wintypes.HWND]
+    u.GetDpiForWindow.restype = wintypes.UINT
+    u.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+    u.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+    u.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+    u.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+    return u
+
+
 def work_area():
     """Área útil da tela principal, em pixels físicos (sem a barra de tarefas)."""
     import ctypes
@@ -685,15 +706,18 @@ class App:
             return
         try:
             import ctypes
-            user32 = ctypes.windll.user32
+            from ctypes import wintypes
+            user32 = _user32()
             GWL_EXSTYLE, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW = -20, 0x80, 0x40000
-            ex = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-            user32.SetWindowLongW(hwnd, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW)
+            ex = user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+            user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW)
+            dwm = ctypes.WinDLL("dwmapi")
+            dwm.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
             pref = ctypes.c_int(2)  # DWMWCP_ROUND
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref), ctypes.sizeof(pref))
+            dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref), ctypes.sizeof(pref))
             self.styled = True
         except Exception:
-            pass
+            log.exception("falha ao estilizar o painel")
 
     def place_panel(self):
         """Encosta o painel no canto de baixo à direita, acima do relógio."""
@@ -702,15 +726,17 @@ class App:
             log.warning("painel sem hwnd; não dá para posicionar")
             return
         try:
-            import ctypes
-            user32 = ctypes.windll.user32
+            user32 = _user32()
             left, top, right, bottom = work_area()
-            scale = user32.GetDpiForWindow(hwnd) / 96 or 1.0
+            scale = (user32.GetDpiForWindow(hwnd) or 96) / 96
             w, h = int(PANEL_W * scale), int(self.panel_h * scale)
             h = min(h, bottom - top - int(24 * scale))
             x, y = right - w - int(12 * scale), bottom - h - int(12 * scale)
             # HWND_TOPMOST, SWP_SHOWWINDOW | SWP_NOOWNERZORDER
-            user32.SetWindowPos(hwnd, -1, x, y, w, h, 0x0040 | 0x0200)
+            ok = user32.SetWindowPos(hwnd, HWND_TOPMOST, x, y, w, h, 0x0040 | 0x0200)
+            if not ok:
+                import ctypes
+                log.warning("SetWindowPos falhou (erro %s)", ctypes.get_last_error())
             user32.SetForegroundWindow(hwnd)
         except Exception:
             log.exception("falha ao posicionar o painel")
