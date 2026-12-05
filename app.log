@@ -1,0 +1,13 @@
+2026-12-05 16:54:42,658 [MainThread] INFO claude_usage: ==== Claude Usage 1.0.3 iniciando (Python 3.12.10, exe) ====
+2026-12-05 16:54:42,690 [bandeja] INFO claude_usage: ícone da bandeja criado; entrando no loop
+2026-12-05 16:54:42,754 [Thread-1 (setup_handler)] INFO claude_usage: ícone visível na bandeja
+2026-12-05 16:54:44,148 [MainThread] INFO claude_usage: componente do painel carregado em 1.1 s
+2026-12-05 16:54:44,148 [MainThread] INFO claude_usage: iniciando a interface (pywebview ?)
+2026-12-05 16:54:44,277 [Thread-3 (on_start)] INFO claude_usage: interface iniciada
+2026-12-05 16:54:44,279 [autoteste] INFO claude_usage: autoteste: ícone pronto=True
+2026-12-05 16:54:44,756 [primeira-vez] INFO claude_usage: ícone fixado na barra de tarefas
+2026-12-05 16:54:45,780 [primeira-vez] INFO claude_usage: primeira vez: abrindo o painel
+2026-12-05 16:54:47,538 [Thread-10 (_call)] INFO claude_usage: altura do painel: 486
+2026-12-05 16:54:56,292 [autoteste] INFO claude_usage: autoteste: painel aberto (hwnd=328008, altura=486)
+2026-12-05 16:55:18,302 [Dummy-6] INFO claude_usage: abrindo janelinha de login: https://accounts.google.com/o/oauth2/v2/auth?gsiwebsdk=gis_attributes&client_id=1062961139910-l2m55cb9h51u5cuc9c56eb3fevouidh9.apps.googleusercontent.com&scope=openid%20profile%20email&redirect_uri=gis_transform&prompt=consent&access_type=offline&response_type=code&include_granted_scopes=true&enable_granular_consent=true&gis_params=GBMqK2NPZGxsYUZURGQ3SGJJZE1RcDdHek9BcmViT1dCZklxcStvVDNrb2RVOTQ4AUIKYXV0aDYyNDY4OGgB&origin=https%3A%2F%2Fclaude.ai&display=popup&response_mode=form_post&gislp=1&upstream_experiment_id=117788636
+2026-12-05 16:55:18,449 [autoteste] INFO claude_usage: autoteste: botão Google -> clicou
