@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Usage</title>
+<style>
+  :root {
+    --bg: #f2f2f7;
+    --card: #ffffff;
+    --text: #1c1c1e;
+    --muted: #8e8e93;
+    --sep: rgba(60, 60, 67, .14);
+    --track: rgba(120, 120, 128, .16);
+    --bar-idle: rgba(120, 120, 128, .32);
+    --btn: rgba(120, 120, 128, .12);
+    --red: #ff2d55;
+    --green: #30d158;
+    --cyan: #0ab4ff;
+    --orange: #ff9f0a;
+    --accent: #d97757;
+    --danger: #ff3b30;
+    --rounded: ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --card: #1c1c1e;
+      --text: #ffffff;
+      --muted: #98989f;
+      --sep: rgba(84, 84, 88, .55);
+      --track: rgba(120, 120, 128, .24);
+      --bar-idle: rgba(120, 120, 128, .45);
+      --btn: rgba(120, 120, 128, .24);
+      --red: #ff375f;
+      --cyan: #64d2ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font-size: 14px; -webkit-font-smoothing: antialiased; user-select: none; overflow: hidden;
+  }
+  #app { padding: 18px 16px 14px; }
+  .fade { animation: fade .22s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  /* Cabeçalho */
+  .head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
+  .date { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin: 2px 0 0; line-height: 1.1; }
+  .icons { display: flex; gap: 8px; }
+  .icon-btn {
+    width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--btn); color: var(--text);
+    display: grid; place-items: center; cursor: pointer; transition: transform .15s, background .15s;
+  }
+  .icon-btn:hover { background: rgba(120, 120, 128, .3); }
+  .icon-btn:active { transform: scale(.92); }
+  .icon-btn svg { width: 16px; height: 16px; }
+  .spin svg { animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Cartões */
+  .card { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 12px; }
+  .card-title { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+  .card-title b { font-size: 15px; font-weight: 600; }
+  .card-title span { font-size: 13px; color: var(--muted); }
+
+  /* Anéis */
+  .rings-card { display: flex; align-items: center; gap: 18px; }
+  .rings { flex: none; width: 132px; height: 132px; }
+  .rings circle { fill: none; stroke-linecap: round; }
+  .rings .prog { transition: stroke-dashoffset 1s cubic-bezier(.2, .8, .2, 1); }
+  .legend { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .legend .lbl { font-size: 13px; font-weight: 600; }
+  .legend .val { font-family: var(--rounded); font-size: 22px; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; }
+  .legend .val small { font-size: 13px; font-weight: 600; }
+  .legend .sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Linhas de limite */
+  .row { padding: 10px 0; border-top: .5px solid var(--sep); }
+  .card-title + .row { border-top: 0; padding-top: 0; }
+  .row:last-child { padding-bottom: 0; }
+  .row-top { display: flex; justify-content: space-between; align-items: baseline; }
+  .row-top .pct { font-family: var(--rounded); font-weight: 700; font-size: 15px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--track); margin: 7px 0 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 3px; transition: width .9s cubic-bezier(.2, .8, .2, 1); }
+  .row .sub { font-size: 11px; color: var(--muted); }
+
+  /* Gráfico da semana */
+  .chart { display: flex; align-items: flex-end; justify-content: space-between; height: 96px; gap: 8px; }
+  .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+  .col .n { font-family: var(--rounded); font-size: 10px; color: var(--muted); margin-bottom: 4px; min-height: 12px; }
+  .col .b { width: 100%; max-width: 22px; border-radius: 7px; background: var(--bar-idle); transition: height .8s cubic-bezier(.2, .8, .2, 1); }
+  .col.today .b { background: var(--accent); }
+  .col.today .n { color: var(--accent); font-weight: 700; }
+  .days { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+  .days span { flex: 1; text-align: center; font-size: 11px; color: var(--muted); }
+  .days span.today { color: var(--text); font-weight: 600; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 10px; line-height: 1.35; }
+
+  .foot { text-align: center; font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .foot a { color: var(--muted); text-decoration: none; cursor: pointer; }
+  .foot a:hover { color: var(--text); }
+  .warn { color: var(--orange); }
+
+  /* Tela de conectar */
+  .hero { text-align: center; padding: 22px 18px 20px; }
+  .hero .rings { margin: 0 auto 14px; display: block; }
+  .hero h2 { font-size: 20px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .hero p { margin: 0 0 18px; color: var(--muted); line-height: 1.4; font-size: 13px; }
+  .pill {
+    display: block; width: 100%; border: 0; border-radius: 14px; padding: 13px 16px; font: inherit; font-weight: 600;
+    font-size: 15px; cursor: pointer; transition: transform .12s, filter .15s;
+  }
+  .pill:active { transform: scale(.98); }
+  .pill.primary { background: var(--accent); color: #fff; }
+  .pill.primary:hover { filter: brightness(1.06); }
+  .pill.secondary { background: var(--btn); color: var(--text); margin-top: 8px; }
+  .err { margin-top: 12px; font-size: 12px; color: var(--danger); line-height: 1.35; }
+
+  /* Configurações (lista agrupada estilo iOS) */
+  .back { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); font-size: 15px; cursor: pointer; margin-bottom: 6px; }
+  .group-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin: 16px 16px 6px; }
+  .group { background: var(--card); border-radius: 14px; overflow: hidden; }
+  .item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; min-height: 44px; position: relative; }
+  .item + .item::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: .5px solid var(--sep); }
+  .item .k { font-size: 15px; }
+  .item .v { font-size: 13px; color: var(--muted); }
+  .item.link { cursor: pointer; color: var(--accent); }
+  .item.link:hover { background: rgba(120, 120, 128, .08); }
+  .item.danger { color: var(--danger); }
+  .switch { position: relative; width: 51px; height: 31px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; border-radius: 31px; background: var(--track); cursor: pointer; transition: background .2s; }
+  .switch span::after {
+    content: ""; position: absolute; left: 2px; top: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, .15), 0 1px 1px rgba(0, 0, 0, .16); transition: transform .22s cubic-bezier(.3, .7, .4, 1);
+  }
+  .switch input:checked + span { background: var(--green); }
+  .switch input:checked + span::after { transform: translateX(20px); }
+  .item .k { white-space: nowrap; }
+  .chips { display: flex; gap: 5px; }
+  .chip {
+    border: 0; border-radius: 99px; padding: 5px 9px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+    background: var(--btn); color: var(--muted); font-family: var(--rounded);
+  }
+  .chip.on { background: var(--accent); color: #fff; }
+  .key-box { padding: 4px 16px 14px; }
+  .key-box input {
+    width: 100%; border: 0; border-radius: 10px; padding: 10px 12px; background: var(--btn); color: var(--text); font: inherit; font-size: 13px;
+    outline: none; user-select: text;
+  }
+  .key-box input:focus { box-shadow: 0 0 0 2px var(--accent); }
+  .key-box .row-btns { display: flex; gap: 8px; margin-top: 8px; }
+  .key-box .row-btns .pill { padding: 9px; font-size: 14px; margin: 0; }
+  .note { font-size: 11px; color: var(--muted); margin: 6px 16px 0; line-height: 1.35; }
+  .version { text-align: center; font-size: 11px; color: var(--muted); margin-top: 16px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+  const ICONS = {
+    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  };
+  // cor de cada limite (anéis e barras), na ordem dos anéis de fora para dentro
+  const COLORS = { five_hour: 'var(--red)', seven_day: 'var(--green)', model: 'var(--cyan)' };
+
+  let S = null;
+  let view = 'main';
+  let refreshing = false;
+  let showKeyBox = false;
+
+  const api = () => (window.pywebview && window.pywebview.api) || null;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtPct = p => Math.round(p);
+
+  function withColors(usage) {
+    let m = 0;
+    const extra = [COLORS.model, 'var(--orange)', 'var(--accent)'];
+    return usage.map(u => ({
+      ...u,
+      color: u.key === 'five_hour' ? COLORS.five_hour : u.key === 'seven_day' ? COLORS.seven_day : extra[m++ % 3],
+    }));
+  }
+
+  function ringsSVG(items, size = 132) {
+    const stroke = 14, gap = 2, c = size / 2;
+    let out = `<svg class="rings" viewBox="0 0 ${size} ${size}">`;
+    const list = items.length ? items : [{ pct: 0, color: COLORS.five_hour }, { pct: 0, color: COLORS.seven_day }, { pct: 0, color: COLORS.model }];
+    list.slice(0, 3).forEach((it, i) => {
+      const r = c - stroke / 2 - i * (stroke + gap);
+      const len = 2 * Math.PI * r;
+      const frac = Math.max(0, Math.min(1, it.pct / 100));
+      out += `<circle cx="${c}" cy="${c}" r="${r}" stroke="${it.color}" stroke-opacity=".22" stroke-width="${stroke}"/>`;
+      if (frac > 0) {
+        out += `<circle class="prog" cx="${c}" cy="${c}" r="${r}" stroke="${it.color}" stroke-width="${stroke}"
+                 stroke-dasharray="${len}" stroke-dashoffset="${len}" data-target="${len * (1 - frac)}"
+                 transform="rotate(-90 ${c} ${c})"/>`;
+      }
+    });
+    return out + '</svg>';
+  }
+
+  function headHTML(title, withButtons = true) {
+    return `<div class="head">
+      <div><div class="date">${esc(S?.date_text || '')}</div><h1>${esc(title)}</h1></div>
+      ${withButtons ? `<div class="icons">
+        <button class="icon-btn ${refreshing ? 'spin' : ''}" title="Atualizar" onclick="doRefresh()">${ICONS.refresh}</button>
+        <button class="icon-btn" title="Configurações" onclick="go('settings')">${ICONS.gear}</button>
+      </div>` : ''}
+    </div>`;
+  }
+
+  function mainHTML() {
+    if (!S) return headHTML('Uso do Claude', false) + '<div class="card" style="text-align:center;color:var(--muted)">Carregando…</div>';
+    if (!S.connected) return connectHTML();
+
+    const items = withColors(S.usage);
+    const ringItems = items.slice(0, 3);
+    const legend = ringItems.map(it => `
+      <div>
+        <div class="lbl">${esc(it.short)}</div>
+        <div class="val" style="color:${it.color}">${fmtPct(it.pct)}<small>%</small></div>
+        <div class="sub">${esc(it.reset_text || ' ')}</div>
+      </div>`).join('');
+
+    const rows = items.map(it => `
+      <div class="row">
+        <div class="row-top"><span>${esc(it.label)}</span><span class="pct" style="color:${it.color}">${fmtPct(it.pct)}%</span></div>
+        <div class="bar"><i style="width:0;background:${it.color}" data-w="${Math.min(100, it.pct)}%"></i></div>
+        <div class="sub">${esc(it.reset_text || '')}</div>
+      </div>`).join('');
+
+    const peak = Math.max(1, ...S.daily.map(d => d.value));
+    const cols = S.daily.map(d => `
+      <div class="col ${d.today ? 'today' : ''}">
+        <div class="n">${d.value >= 0.5 ? Math.round(d.value) : ''}</div>
+        <div class="b" style="height:4px" data-h="${d.value > 0 ? Math.max(6, (d.value / peak) * 76) : 4}px"></div>
+      </div>`).join('');
+    const days = S.daily.map(d => `<span class="${d.today ? 'today' : ''}">${esc(d.label)}</span>`).join('');
+
+    return `${headHTML('Uso do Claude')}
+      <div class="card rings-card">${ringsSVG(ringItems)}<div class="legend">${legend}</div></div>
+      <div class="card">
+        <div class="card-title"><b>Esta semana</b><span>hoje +${Math.round(S.today)}% do limite</span></div>
+        <div class="chart">${cols}</div>
+        <div class="days">${days}</div>
+        ${S.history_points < 3 ? '<div class="hint">O gráfico vai se completando com o app aberto ao longo dos dias.</div>' : ''}
+      </div>
+      <div class="card">
+        <div class="card-title"><b>Limites</b><span>${esc(S.plan || '')}</span></div>
+        ${rows}
+      </div>
+      <div class="foot">
+        ${S.error ? '<span class="warn">⚠ última atualização falhou · </span>' : ''}
+        Atualizado às ${esc(S.updated)} · <a onclick="api()?.open_usage_page()">claude.ai ↗</a>
+      </div>`;
+  }
+
+  function connectHTML() {
+    return `${headHTML('Uso do Claude', false)}
+      <div class="card hero">
+        ${ringsSVG([])}
+        <h2>${S.has_credentials ? 'Conecte de novo' : 'Conecte sua conta'}</h2>
+        <p>${S.has_credentials
+            ? 'Sua sessão expirou ou não respondeu. Entre de novo para continuar acompanhando o uso.'
+            : 'Entre com a sua conta do Claude para ver o uso da sessão e da semana aqui na bandeja.'}</p>
+        <button class="pill primary" onclick="connect()">Conectar ao Claude</button>
+        ${S.claude_code_available && !S.options.use_claude_code
+            ? '<button class="pill secondary" onclick="useClaudeCode()">Usar login do Claude Code</button>' : ''}
+        ${S.error ? `<div class="err">${esc(S.error)}</div>` : ''}
+      </div>
+      <div class="foot"><a onclick="go('settings')">Configurações</a> · <a onclick="api()?.quit()">Sair</a></div>`;
+  }
+
+  function settingsHTML() {
+    const o = S.options;
+    const chips = [50, 75, 90, 100].map(t =>
+      `<button class="chip ${o.thresholds.includes(t) ? 'on' : ''}" onclick="toggleThreshold(${t})">${t}%</button>`).join('');
+    const account = S.connected
+      ? `<div class="item"><span class="k">Conta</span><span class="v">conectada via ${esc(S.source)}</span></div>
+         <div class="item link" onclick="connect()">Trocar de conta</div>
+         <div class="item link danger" onclick="disconnect()">Desconectar</div>`
+      : `<div class="item"><span class="k">Conta</span><span class="v">não conectada</span></div>
+         <div class="item link" onclick="connect()">Conectar ao Claude</div>`;
+    return `
+      <div class="back" onclick="go('main')">‹ Uso</div>
+      <h1 style="margin-bottom:4px">Ajustes</h1>
+      <div class="group-label">Conta</div>
+      <div class="group">
+        ${account}
+        <div class="item link" onclick="toggleKeyBox()">Colar chave de sessão manualmente</div>
+        ${showKeyBox ? `<div class="key-box">
+            <input id="key" type="password" placeholder="valor do cookie sessionKey" autocomplete="off" spellcheck="false">
+            <div class="row-btns">
+              <button class="pill secondary" onclick="toggleKeyBox()">Cancelar</button>
+              <button class="pill primary" onclick="saveKey()">Salvar</button>
+            </div>
+          </div>` : ''}
+      </div>
+      <div class="note">Sua sessão fica salva só neste computador. Ninguém mais tem acesso.</div>
+
+      <div class="group-label">Avisos</div>
+      <div class="group">
+        <div class="item"><span class="k">Avisar em</span><div class="chips">${chips}</div></div>
+        <div class="item"><span class="k">Avisar quando renovar</span>
+          <label class="switch"><input type="checkbox" ${o.notify_on_reset ? 'checked' : ''} onchange="setOpt('notify_on_reset', this.checked)"><span></span></label></div>
+      </div>
+
+      <div class="group-label">Geral</div>
+      <div class="group">
+        <div class="item"><span class="k">Iniciar com o Windows</span>
+          <label class="switch"><input type="checkbox" ${o.autostart ? 'checked' : ''} onchange="setOpt('autostart', this.checked)"><span></span></label></div>
+        <div class="item link" onclick="api()?.open_usage_page()">Abrir página de uso no claude.ai</div>
+        <div class="item link danger" onclick="api()?.quit()">Fechar o app</div>
+      </div>
+      <div class="version">Claude Usage ${esc(S.version)}</div>`;
+  }
+
+  function render() {
+    const app = document.getElementById('app');
+    app.innerHTML = view === 'settings' && S ? settingsHTML() : mainHTML();
+    app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade');
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      app.querySelectorAll('.prog').forEach(el => el.setAttribute('stroke-dashoffset', el.dataset.target));
+      app.querySelectorAll('.bar i').forEach(el => el.style.width = el.dataset.w);
+      app.querySelectorAll('.col .b').forEach(el => el.style.height = el.dataset.h);
+    }));
+    reportHeight();
+  }
+
+  function reportHeight() {
+    const h = Math.ceil(document.getElementById('app').getBoundingClientRect().height);
+    api()?.resize(h);
+  }
+
+  async function refreshState() {
+    if (!api()) return;
+    S = await api().get_state();
+    refreshing = false;
+    render();
+  }
+
+  // ações
+  function go(v) { view = v; showKeyBox = false; render(); }
+  function doRefresh() { refreshing = true; render(); api()?.refresh(); }
+  function connect() { api()?.connect(); }
+  function useClaudeCode() { setOpt('use_claude_code', true); doRefresh(); }
+  async function disconnect() { await api()?.disconnect(); view = 'main'; refreshState(); }
+  async function setOpt(name, value) { await api()?.set_option(name, value); refreshState(); }
+  function toggleThreshold(t) {
+    const list = S.options.thresholds.includes(t) ? S.options.thresholds.filter(x => x !== t) : [...S.options.thresholds, t];
+    setOpt('thresholds', list.sort((a, b) => a - b));
+  }
+  function toggleKeyBox() { showKeyBox = !showKeyBox; render(); if (showKeyBox) setTimeout(() => document.getElementById('key')?.focus(), 50); }
+  async function saveKey() {
+    const v = document.getElementById('key').value.trim();
+    if (!v) return;
+    await api()?.set_session_key(v);
+    showKeyBox = false; view = 'main'; refreshing = true; refreshState();
+  }
+
+  // chamados pelo Python
+  window.onPanelShow = () => { view = 'main'; showKeyBox = false; refreshState(); };
+  window.refreshState = refreshState;
+
+  window.addEventListener('pywebviewready', refreshState);
+  window.addEventListener('blur', () => api()?.hide());
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') api()?.hide(); });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
+  render();
+</script>
+</body>
+</html>

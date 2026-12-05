@@ -1,0 +1,57 @@
+# Gera o ClaudeUsage.exe e o instalador no Windows e publica na página de Releases.
+# - Criar uma tag "v1.0.0" (ou um Release no GitHub) → publica o instalador para download
+# - Aba Actions → "Build e Release" → Run workflow → gera um instalador de teste (em Artifacts)
+name: Build e Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: Versão
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Gerar ClaudeUsage.exe
+        run: >
+          python -m PyInstaller --noconfirm --onefile --noconsole --name ClaudeUsage
+          --icon assets/icon.ico --add-data "ui;ui" --add-data "assets;assets"
+          claude_usage.py
+
+      - name: Gerar instalador
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$env:VERSION" installer\ClaudeUsage.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeUsage-Setup-${{ env.VERSION }}
+          path: dist/ClaudeUsage-Setup-*.exe
+
+      - name: Publicar na página de Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/ClaudeUsage-Setup-*.exe
+          generate_release_notes: true
